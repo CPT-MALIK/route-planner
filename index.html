@@ -840,6 +840,8 @@ html:root[data-map="dark"] #chpop,html:root[data-map="dark"] #tbPop,html:root[da
 .leaflet-marker-icon:not(.leaflet-interactive){pointer-events:none}
 #fOrbPts .orow .onm{margin-right:8px;color:#2f7bd2}
 #wpList .coord .wnm{color:#2f7bd2}
+.svbkh{padding:22px 16px 8px;font:700 13px var(--sans);color:var(--p-mu);letter-spacing:.5px;border-bottom:1px solid var(--p-bd)}
+.svrow[data-bk] i{font-size:22px}
 </style>
 
 <style>
@@ -3037,7 +3039,7 @@ window.__procSet=procSet;
   const head=(back,title,right)=>'<div class="svh"><button class="svb" data-a="'+back+'">'+(back==="x"?"✕":"‹")+'</button><b>'+title+'</b><span class="svr">'+(right||"")+'</span></div>';
   const tint=()=>{const cs=getComputedStyle(panel);["--panel","--p-btn","--p-bd","--p-tx","--p-mu","--p-in"].forEach(n=>{const v=cs.getPropertyValue(n);if(v)sv.style.setProperty(n,v)});sv.style.background=cs.backgroundColor};
   function menu(){tint();edit=false;selIx.clear();sv.hidden=false;
-    sv.innerHTML=head("x","Flights")+'<button class="svrow" data-v="cleared"><b>Recently Cleared</b><span>'+(st.cleared.length||"")+'</span><i>›</i></button><button class="svrow" data-v="saved"><b>Saved Flights</b><span>'+(st.flights.length||"")+'</span><i>›</i></button>';wire()}
+    sv.innerHTML=head("x","Flights")+'<button class="svrow" data-v="cleared"><b>Recently Cleared</b><span>'+(st.cleared.length||"")+'</span><i>›</i></button><button class="svrow" data-v="saved"><b>Saved Flights</b><span>'+(st.flights.length||"")+'</span><i>›</i></button><div class="svbkh">BACKUP (FLIGHTS · NOTES · SETTINGS)</div><button class="svrow" data-bk="exp"><b>Export All Data</b><span>JSON file</span><i>⇪</i></button><button class="svrow" data-bk="imp"><b>Import Data</b><span>replaces current</span><i>⇩</i></button>';wire()}
   function item(f,i,kind){const key=w=>JSON.stringify((w||[]).map(q=>[(+q[0]).toFixed(4),(+q[1]).toFixed(4)])),act=kind==="saved"&&String(f.name||"").trim().toUpperCase()===String(st.fname||"").trim().toUpperCase()&&key(f.wps)===key(st.wps);
     const o=f.orbit;
     return '<div class="svit" data-i="'+i+'">'+(edit?'<button class="svsel'+(selIx.has(i)?' on':'')+'" data-s="'+i+'"><i></i></button>':'')+
@@ -3775,6 +3777,41 @@ function rwyCharts(k,ids){closeSheet();st.chApt=k;save();try{chRail()}catch(e){}
       if(o&&o.textContent===n)return;if(o)o.remove();if(n){const b=document.createElement("b");b.className="onm";b.textContent=n;const sp=r.querySelector("span");if(sp)sp.insertAdjacentElement("afterend",b);else r.prepend(b)}})}finally{busy=false}};
   new MutationObserver(()=>deco()).observe(ob,{childList:true});
   const _dr=drawRoute;drawRoute=function(){const r=_dr.apply(this,arguments);try{deco()}catch(e){}return r};deco();
+})();
+
+
+(function(){
+  const KEYS=k=>k==="routeplanner.v2"||k.indexOf("skyradial.")===0;
+  const pad=n=>String(n).padStart(2,"0");
+  function stamp(){const d=new Date();return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"-"+pad(d.getHours())+pad(d.getMinutes())}
+  async function exp(){
+    const data={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(KEYS(k))data[k]=localStorage.getItem(k)}
+    let nf=0,nn=0;try{nf=(JSON.parse(data["routeplanner.v2"]||"{}").flights||[]).length}catch(e){}
+    try{nn=JSON.parse(data["skyradial.notefiles"]||"[]").length}catch(e){}
+    const txt=JSON.stringify({app:"SkyRadial",kind:"backup",v:1,t:Date.now(),data:data});
+    const name="SkyRadial-backup-"+stamp()+".json";
+    const file=new File([txt],name,{type:"application/json"});
+    try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});toast("Exported: "+nf+" flights, "+nn+" note files");return}}
+    catch(e){if(e&&e.name==="AbortError")return}
+    const u=URL.createObjectURL(file),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},4000);toast("Exported: "+nf+" flights, "+nn+" note files")}
+  const inp=document.createElement("input");inp.type="file";inp.accept=".json,application/json,text/plain";inp.hidden=true;document.body.appendChild(inp);
+  inp.addEventListener("change",()=>{const f=inp.files&&inp.files[0];inp.value="";if(!f)return;
+    const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){alert("This file is not a SkyRadial backup.");return}
+      if(!o||o.app!=="SkyRadial"||!o.data||typeof o.data!=="object"){alert("This file is not a SkyRadial backup.");return}
+      const ks=Object.keys(o.data).filter(KEYS);if(!ks.length){alert("The backup is empty.");return}
+      let nf=0,nn=0;try{nf=(JSON.parse(o.data["routeplanner.v2"]||"{}").flights||[]).length}catch(e){}
+      try{nn=JSON.parse(o.data["skyradial.notefiles"]||"[]").length}catch(e){}
+      const when=o.t?new Date(o.t).toLocaleString():"";
+      if(!confirm("Import backup"+(when?" from "+when:"")+"?\n\n"+nf+" saved flights, "+nn+" note files.\n\nThis REPLACES all current data on this device (flights, routes, orbits, notes, settings). Export first if you want to keep it."))return;
+      try{const old=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(KEYS(k))old.push(k)}
+        old.forEach(k=>localStorage.removeItem(k));ks.forEach(k=>localStorage.setItem(k,String(o.data[k])))}
+      catch(e){alert("Import failed: "+(e&&e.message||e));return}
+      window.__bkReload=true;location.reload()};
+    r.readAsText(f)});
+  const sv=document.getElementById("svP");if(!sv)return;
+  sv.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-bk]");if(!b)return;e.stopPropagation();
+    if(b.dataset.bk==="exp")exp();else inp.click()});
 })();
 
 })();
